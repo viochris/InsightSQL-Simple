@@ -200,8 +200,7 @@ if "agent_executor" not in st.session_state \
             llm=st.session_state.llm,
             toolkit=st.session_state.toolkit,
             verbose=True,
-            agent_type="zero-shot-react-description",
-            agent_executor_kwargs={"handle_parsing_errors": True}
+            agent_type="zero-shot-react-description"
         )
         
     # Exception handling for agent initialization failures
