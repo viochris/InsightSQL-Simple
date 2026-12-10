@@ -10,7 +10,7 @@ from langchain_community.utilities import SQLDatabase
 from langchain_community.agent_toolkits import SQLDatabaseToolkit
 from langchain_community.callbacks.streamlit import StreamlitCallbackHandler
 
-# Google Gemini chat model and core prompt templates
+# Google Gemini chat model
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 # Custom helper functions for session state management
@@ -195,12 +195,13 @@ if "agent_executor" not in st.session_state \
     and st.session_state.toolkit is not None:
 
     try:
-        # Initialize the SQL agent with native tool-calling enabled
+        # Initialize the SQL agent using the text-based ReAct framework
         st.session_state.agent_executor = create_sql_agent(
             llm=st.session_state.llm,
             toolkit=st.session_state.toolkit,
             verbose=True,
-            agent_type="zero-shot-react-description"
+            agent_type="zero-shot-react-description",
+            agent_executor_kwargs={"handle_parsing_errors": True}
         )
         
     # Exception handling for agent initialization failures
@@ -273,8 +274,8 @@ if prompt_text := st.chat_input("Ask a question about your data..."):
                 if "429" in error_str or "resource" in error_str:
                     st.error("⏳ API Quota Exceeded. Please wait a moment or check your Google Cloud plan.", icon="🛑")
 
-                # Handle invalid API key or HTTP 400 errors
-                elif "api_key" in error_str or "400" in error_str:
+                # Handle invalid API key errors
+                elif "api_key" in error_str or "api key not valid" in error_str:
                     st.error("🔑 Invalid API Key. Please check your Google API Key in the sidebar.", icon="🚫")
 
                 # Handle LLM output parsing errors
