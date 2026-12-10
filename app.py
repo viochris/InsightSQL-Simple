@@ -6,6 +6,7 @@ from langchain_community.utilities import SQLDatabase
 from langchain_community.agent_toolkits import SQLDatabaseToolkit
 # Import the Google Gemini chat model interface
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 # Import the specific handler to visualize the agent's reasoning steps (thoughts/actions) in the Streamlit UI
 from langchain_community.callbacks.streamlit import StreamlitCallbackHandler
 # Import custom helper functions for session state management (persistence)
@@ -200,11 +201,25 @@ if "agent_executor" not in st.session_state \
     and st.session_state.toolkit is not None:
 
     try:
+        custom_prompt = ChatPromptTemplate.from_message([
+            (
+                "system",
+                "You are an agent designed to interact with a SQL database. "
+                "Given an input question, create a syntactically correct SQLite query to run, "
+                "then look at the results of the query and return the answer. "
+                "Always inspect the available tables and their schemas first before writing a query. "
+                "Do not make any DML statements (INSERT, UPDATE, DELETE, DROP etc.) to the database."
+            ),
+            ("human", "{input}"),
+            MessagePlaceHolder(variable_name="agent_scratchpad")
+        ])
+        
         # Initialize the SQL Agent
         # This is the "Brain" that orchestrates the interaction between the LLM and the Database.
         st.session_state.agent_executor = create_sql_agent(
             llm=st.session_state.llm,
             toolkit=st.session_state.toolkit,
+            prompt=custom_prompt
             verbose=True, # Enable detailed logging in the terminal for debugging
             agent_type="tool-calling" # Use Gemini's native Function Calling (Modern & Stable)
         )
