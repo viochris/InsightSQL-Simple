@@ -12,7 +12,6 @@ from langchain_community.callbacks.streamlit import StreamlitCallbackHandler
 
 # Google Gemini chat model and core prompt templates
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 
 # Custom helper functions for session state management
 from function import init_state, change_on_api_key, reset_state
@@ -196,27 +195,12 @@ if "agent_executor" not in st.session_state \
     and st.session_state.toolkit is not None:
 
     try:
-        # Custom prompt template ending in a human turn and scratchpad for Gemini compatibility
-        custom_prompt = ChatPromptTemplate.from_messages([
-            (
-                "system",
-                "You are an agent designed to interact with a SQL database. "
-                "Given an input question, create a syntactically correct SQLite query to run, "
-                "then look at the results of the query and return the answer. "
-                "Always inspect the available tables and their schemas first before writing a query. "
-                "Do not make any DML statements (INSERT, UPDATE, DELETE, DROP etc.) to the database."
-            ),
-            ("human", "{input}"),
-            MessagesPlaceholder(variable_name="agent_scratchpad")
-        ])
-        
         # Initialize the SQL agent with native tool-calling enabled
         st.session_state.agent_executor = create_sql_agent(
             llm=st.session_state.llm,
             toolkit=st.session_state.toolkit,
-            prompt=custom_prompt,
             verbose=True,
-            agent_type="tool-calling"
+            agent_type="zero-shot-react-description"
         )
         
     # Exception handling for agent initialization failures
