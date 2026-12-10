@@ -1,23 +1,30 @@
+# ==============================================================================
+# 0. REQUIRED LIBRARIES & DEPENDENCIES
+# ==============================================================================
+# Core web framework
 import streamlit as st
-# Import LangChain community tools specifically for constructing the SQL Agent
+
+# LangChain SQL agent, database utilities, and callback visualizer
 from langchain_community.agent_toolkits.sql.base import create_sql_agent
-# Import utilities for establishing database connections and managing schemas
 from langchain_community.utilities import SQLDatabase
 from langchain_community.agent_toolkits import SQLDatabaseToolkit
-# Import the Google Gemini chat model interface
+from langchain_community.callbacks.streamlit import StreamlitCallbackHandler
+
+# Google Gemini chat model and core prompt templates
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-# Import the specific handler to visualize the agent's reasoning steps (thoughts/actions) in the Streamlit UI
-from langchain_community.callbacks.streamlit import StreamlitCallbackHandler
-# Import custom helper functions for session state management (persistence)
+
+# Custom helper functions for session state management
 from function import init_state, change_on_api_key, reset_state
 
-# Initialize session state variables (messages, llm, toolkit) immediately 
-# to prevent errors during app re-runs
+
+# ==============================================================================
+# 1. SESSION STATE & PAGE CONFIGURATION
+# ==============================================================================
+# Initialize required session state variables before rendering UI components
 init_state()
 
-# Configure the Streamlit page settings
-# This sets the browser tab title, favicon, and layout mode
+# Configure browser tab metadata, layout, and sidebar state
 st.set_page_config(
     page_title="InsightSQL | Basic SQL Agent",
     page_icon="📊",
@@ -25,11 +32,9 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Display the main application header
+# Render main application header and introductory description
 st.title("📊 InsightSQL: Basic SQL Agent")
 
-# Render the introduction text using Markdown and HTML
-# unsafe_allow_html=True is used here to center the subtitle text
 st.markdown(
     """
     <div style="text-align: center; color: #666; font-size: 1.1rem; margin-bottom: 30px;">
@@ -44,46 +49,44 @@ st.markdown(
     unsafe_allow_html=True
 )
 
+
+# ==============================================================================
+# 2. SIDEBAR CONFIGURATION & DOCUMENTATION
+# ==============================================================================
 with st.sidebar:
-    # Sidebar header with an emoji for better visual hierarchy
     st.header("⚙️ Page Configuration")
 
     st.divider()
 
-    # Input widget for the API Key
-    # 'type="password"' masks the input characters for security
-    # 'on_change' triggers the cleanup function immediately if the key is modified
+    # Securely capture the Google Gemini API key and trigger reset on change
     st.text_input(
-        "🔑 Google API Key", # Improved label with emoji
+        "🔑 Google API Key",
         type="password",
         key="google_api_key",
-        on_change = change_on_api_key,
-        help="Paste your Google Gemini API Key here. This is required to power the AI agent." # Filled help text
+        on_change=change_on_api_key,
+        help="Paste your Google Gemini API Key here. This is required to power the AI agent."
     )
 
     st.divider()
 
-    # Button to clear the chat history (Soft Reset)
-    # This invokes 'reset_state' to clear messages without breaking the database connection
+    # Button to clear chat history while preserving the database connection
     st.button(
-        "🔄 Reset Conversation", # Improved label with emoji
+        "🔄 Reset Conversation",
         on_click=reset_state,
         use_container_width=True,
-        help="Clears the current chat history so you can start a fresh topic." # Filled help text
+        help="Clears the current chat history so you can start a fresh topic."
     )
 
-    # Main action button to initialize the Agent
-    # Changing "Load Information" to "Connect to Database" is more accurate for an SQL Agent
+    # Trigger button to establish SQLite connection and build the SQL toolkit
     connect = st.button(
-        "🚀 Connect to Database", # Improved label: Clearer action
+        "🚀 Connect to Database",
         use_container_width=True,
-        help="Initializes the connection to the 'dresses.db' file and builds the AI agent." # Filled help text
+        help="Initializes the connection to the 'dresses.db' file and builds the AI agent."
     )
 
     st.divider()
 
-    # --- Help & Documentation ---
-    # Expandable section for the User Guide
+    # Step-by-step usage guide expander
     with st.expander("📖 How to Use"):
         st.markdown(
             """
@@ -95,7 +98,7 @@ with st.sidebar:
             """
         )
 
-    # Expandable section for Frequently Asked Questions
+    # Frequently Asked Questions expander
     with st.expander("❓ FAQ"):
         st.markdown(
             """
@@ -115,6 +118,8 @@ with st.sidebar:
         )
 
     st.markdown("---")
+    
+    # Styled HTML footer with author attribution and contact links
     st.markdown(
         """
         <div style="text-align: center; font-size: 0.85rem; color: #888;">
@@ -127,81 +132,72 @@ with st.sidebar:
         unsafe_allow_html=True
     )
 
-# Check if the API Key has been provided by the user
+
+# ==============================================================================
+# 3. LLM & DATABASE TOOLKIT INITIALIZATION
+# ==============================================================================
+# Initialize the Google Gemini chat model once when a valid API key is provided
 if st.session_state.google_api_key:
-    # Implement a Singleton pattern: Only initialize the LLM if it hasn't been created yet.
-    # This prevents unnecessary re-initialization on every app rerun, saving resources.
     if st.session_state.llm is None:
         st.session_state.llm = ChatGoogleGenerativeAI(
             model="gemini-3.5-flash", 
             google_api_key=st.session_state.google_api_key,
-            # Set temperature to 0.3 to ensure the model outputs are deterministic and precise,
-            # which is critical for generating accurate SQL queries.
-            temperature=0.3 
+            temperature=0.3
         )
-        # Notify the user that the AI model is ready to use with a Success Icon
         st.toast("AI Engine initialized successfully!", icon="🧠")
 else:
-    # Display a warning with an icon if the user attempts to proceed without an API Key
     st.warning("Please enter your Google API Key to proceed.", icon="⚠️")
 
-# Check if the 'Connect' button was clicked and the LLM is already initialized
+# Connect to the SQLite database and initialize the SQLDatabaseToolkit on demand
 if connect and st.session_state.llm is not None:
-    # Ensure we don't re-initialize the toolkit if it already exists
     if st.session_state.toolkit is None:
         try:
-            # Establish a connection to the SQLite database
-            # Note: For MySQL/PostgreSQL, use the format: "dialect+driver://user:pass@host/dbname"
+            # Establish connection to the local SQLite database
             db = SQLDatabase.from_uri("sqlite:///dresses.db")
 
-            # Initialize the SQL Toolkit
-            # This provides the Agent with the necessary tools to inspect the schema and execute queries
+            # Build the SQL toolkit for schema inspection and query execution
             st.session_state.toolkit = SQLDatabaseToolkit(db=db, llm=st.session_state.llm)
 
-            # Notify the user with a Success Icon
             st.toast("✅ Database Connected! System Ready.", icon="🎉")
             
+        # Exception handling for database connection failures
         except Exception as e:
-            # Catch and display any errors during connection with an Error Icon
-            # Convert error to string for analysis
             error_str = str(e).lower()
 
-            # Check for specific error types to provide better guidance
+            # Handle malformed SQLAlchemy URI strings
             if "argumenterror" in error_str:
-                # This usually happens if the SQLAlchemy URI string is malformed
                 st.error("❌ Invalid Database URI. Please check the connection string format.", icon="📝")
             
+            # Handle missing database files or permission errors
             elif "operationalerror" in error_str:
-                # This often happens if the file doesn't exist or permissions are denied
                 st.error("❌ Operational Error. Is 'dresses.db' in the correct folder?", icon="📂")
             
+            # Handle all other unexpected connection errors
             else:
-                # Catch and display any other unexpected errors
                 error_msg = f"❌ Connection Failed: {str(e)}"
                 st.error(error_msg, icon="🚨")
     else:
-        # Inform the user if the system is already running
         st.toast("⚡ System is already active. Ready to query!", icon="🤖")
 
-# Handle the case where the user clicks 'Connect' without providing an API Key first
 elif connect and st.session_state.llm is None:
     st.toast("⚠️ API Key Missing! Please check the sidebar.", icon="🔑")
 
-# Check if the Database Toolkit is missing (meaning the user hasn't connected yet)
+# Display warning if the database toolkit has not been initialized
 if st.session_state.toolkit is None:
     st.warning("⚠️ Database not connected. Please click **'Connect to Database'** in the sidebar.", icon="🔌")
 
-# Check if the Agent Executor needs to be initialized
-# We only create it if:
-# 1. It doesn't exist in the session state yet (Singleton pattern)
-# 2. The LLM is ready (API Key provided)
-# 3. The Toolkit is ready (Database connected)
+
+# ==============================================================================
+# 4. SQL AGENT EXECUTOR INITIALIZATION
+# ==============================================================================
+# Initialize the SQL agent once both the LLM and database toolkit are ready
 if "agent_executor" not in st.session_state \
     and st.session_state.llm is not None \
     and st.session_state.toolkit is not None:
 
     try:
-        custom_prompt = ChatPromptTemplate.from_message([
+        # Custom prompt template ending in a human turn and scratchpad for Gemini compatibility
+        custom_prompt = ChatPromptTemplate.from_messages([
             (
                 "system",
                 "You are an agent designed to interact with a SQL database. "
@@ -211,51 +207,47 @@ if "agent_executor" not in st.session_state \
                 "Do not make any DML statements (INSERT, UPDATE, DELETE, DROP etc.) to the database."
             ),
             ("human", "{input}"),
-            MessagePlaceHolder(variable_name="agent_scratchpad")
+            MessagesPlaceholder(variable_name="agent_scratchpad")
         ])
         
-        # Initialize the SQL Agent
-        # This is the "Brain" that orchestrates the interaction between the LLM and the Database.
+        # Initialize the SQL agent with native tool-calling enabled
         st.session_state.agent_executor = create_sql_agent(
             llm=st.session_state.llm,
             toolkit=st.session_state.toolkit,
-            prompt=custom_prompt
-            verbose=True, # Enable detailed logging in the terminal for debugging
-            agent_type="tool-calling" # Use Gemini's native Function Calling (Modern & Stable)
+            prompt=custom_prompt,
+            verbose=True,
+            agent_type="tool-calling"
         )
         
+    # Exception handling for agent initialization failures
     except Exception as e:
-        # Handle critical initialization errors (e.g., version mismatch, toolkit errors)
-        # Convert error to string for analysis to handle specific cases
         error_str = str(e).lower()
 
+        # Handle incompatible LLM or toolkit parameters
         if "valueerror" in error_str:
-            # This often occurs if the LLM or Toolkit objects are not compatible with the chosen agent type
             st.error("❌ Configuration Error: Invalid LLM or Toolkit parameters provided.", icon="⚙️")
         
+        # Handle incompatible output parser formats
         elif "outputparser" in error_str:
-            # This occurs if the agent structure cannot interpret the model's output format
             st.error("❌ Parsing Error: The model output format is incompatible with this agent.", icon="🧩")
         
+        # Handle all other unexpected initialization errors
         else:
-            # Handle any other critical initialization errors (e.g., version mismatch, system errors)
-            # Display the raw error message with a visual alert icon
             error_msg = f"❌ Failed to initialize AI Agent: {str(e)}"
             st.error(error_msg, icon="💥")
 
-# Render the chat history
-# We iterate through the 'messages' list in the session state to persist the conversation
-# across Streamlit re-runs (which happen every time the user interacts).
+
+# ==============================================================================
+# 5. CHAT HISTORY & INTERACTIVE QUERY EXECUTION
+# ==============================================================================
+# Render previously exchanged messages from session state
 for msg in st.session_state.messages:
     st.chat_message(msg["role"]).write(msg["content"])
 
-# Capture user input
-# The := operator assigns the input to 'prompt_text' and returns True if input exists.
+# Capture and process incoming natural language database queries
 if prompt_text := st.chat_input("Ask a question about your data..."):
     
-    # --- Pre-flight Checks (Guardrails) ---
-    # Before processing, we ensure all components (LLM, Toolkit, Agent) are ready.
-    
+    # Guard Clauses: Ensure LLM, toolkit, and agent executor are all active
     if st.session_state.llm is None:
         st.warning("⚠️ AI Engine is not active. Please enter your API Key in the sidebar.", icon="🚫")
         
@@ -266,60 +258,50 @@ if prompt_text := st.chat_input("Ask a question about your data..."):
         st.warning("⚠️ Agent is not initialized. Please reload the connection.", icon="🤖")
         
     else:
-        # --- Process Valid Input ---
-        
-        # 1. Append User Message to History
+        # Append and render user message immediately
         st.session_state.messages.append({"role": "human", "content": prompt_text})
-        
-        # 2. Display User Message immediately in the UI
         st.chat_message("human").write(prompt_text)
 
-        # 3. Generate AI Response
+        # Invoke the SQL agent and render assistant response
         with st.chat_message("ai"):
             try:
-                # Initialize the StreamlitCallbackHandler
-                # This handler creates an interactive container in the UI that displays 
-                # the agent's "Thought Process" (SQL generation, execution, and observation) in real-time.
+                # Initialize callback handler to display live SQL reasoning steps
                 st_callback = StreamlitCallbackHandler(st.container())
 
-                # Invoke the SQL Agent with the Callback
-                # We pass 'st_callback' to the invoke method so the agent can render its 
-                # intermediate steps (Thought -> Action -> Observation) directly into the Streamlit container.
+                # Execute the SQL agent with the Streamlit callback hook
                 response = st.session_state.agent_executor.invoke(
                     {"input": prompt_text},
                     {"callbacks": [st_callback]}
                 )
 
-                # Validate and Display Final Output
-                # Once the reasoning is complete, we display the final natural language answer.
+                # Validate and display the final natural language answer
                 if "output" in response and len(response["output"]) > 0:
                     st.markdown(response["output"])
 
-                # 4. Append AI Response to History
+                # Persist assistant response to session history
                 st.session_state.messages.append({"role": "ai", "content": response["output"]})
 
+            # Exception handling for runtime SQL execution and API errors
             except Exception as e:
-                # Handle Runtime Errors (e.g., Invalid SQL generated, Database locked, etc.)
-                # Convert error object to string for analysis
                 error_str = str(e).lower()
 
+                # Handle API quota and rate limit errors (HTTP 429)
                 if "429" in error_str or "resource" in error_str:
-                    # Specific handling for Google API Quota limits (Resource Exhausted)
                     st.error("⏳ API Quota Exceeded. Please wait a moment or check your Google Cloud plan.", icon="🛑")
 
+                # Handle invalid API key or HTTP 400 errors
                 elif "api_key" in error_str or "400" in error_str:
-                    # Specific handling for Invalid API Key errors (Authentication failed)
                     st.error("🔑 Invalid API Key. Please check your Google API Key in the sidebar.", icon="🚫")
 
+                # Handle LLM output parsing errors
                 elif "parsing" in error_str:
-                    # Handling for when the LLM output cannot be parsed by the Agent
                     st.error("🧩 Parsing Error. The model response could not be interpreted. Please try again.", icon="😵‍💫")
 
+                # Handle SQL syntax errors or database locking issues
                 elif "operationalerror" in error_str:
-                    # Handling for SQL syntax errors or database locking issues
                     st.error("🛠️ Database Error. The generated SQL query failed to execute.", icon="📉")
 
+                # Handle all other unexpected runtime errors
                 else:
-                    # Handle any other unexpected runtime errors
                     error_msg = f"❌ An error occurred: {str(e)}"
                     st.error(error_msg, icon="🚨")
