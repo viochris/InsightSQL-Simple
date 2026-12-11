@@ -243,7 +243,7 @@ if prompt_text := st.chat_input("Ask a question about your data..."):
     elif st.session_state.toolkit is None:
         st.warning("⚠️ Database Toolkit is missing. Please click 'Connect to Database'.", icon="🔌")
         
-    elif not st.session_state.agent_executor:
+    elif not st.session_state.get("agent_executor"):
         st.warning("⚠️ Agent is not initialized. Please reload the connection.", icon="🤖")
         
     else:
