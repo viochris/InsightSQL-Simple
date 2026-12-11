@@ -6,6 +6,7 @@
 ![Google Gemini](https://img.shields.io/badge/Gemini%203.5%20Flash-8E75B2?logo=google&logoColor=white)
 ![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?logo=sqlite&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-Beta-yellow)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://insightsql-simple.streamlit.app/)
 
 ## 📌 Overview
 **InsightSQL** is a streamlined AI Data Assistant powered by Google's latest **Gemini 3.5 Flash**.
@@ -15,6 +16,8 @@ It bridges the gap between non-technical users and complex databases. Instead of
 SQL (Structured Query Language) is the language that databases understand. Normally, getting an answer out of a database means knowing the names of the tables and columns and writing a query in exactly the right syntax. InsightSQL puts an **AI agent** between the user and the database. An agent is a language model that can use tools. Here the tools let it look at the database, run queries, and read the results, and the model decides which tool to use at each step until it can write the final answer.
 
 This is the **Basic SQL Agent** version of the project. It is built on LangChain's standard `create_sql_agent` with the text-based `zero-shot-react-description` agent type. "Zero-shot" means that the agent works from its instructions alone, without worked examples, and this version keeps **no memory** between questions, so every question is handled as a brand new request.
+
+> 🔗 **Try it live:** [InsightSQL on Streamlit Cloud](https://insightsql-simple.streamlit.app/). You will need your own Google Gemini API key.
 
 ### ✨ At a Glance
 * 💬 **Ask in plain language.** Type a question about your data, and the agent writes and runs the SQL for you.
