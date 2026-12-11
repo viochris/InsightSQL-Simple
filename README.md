@@ -53,7 +53,7 @@ The app has no language setting. The model simply replies in the language in whi
 
 ### 🛡️ Robust Error Handling
 Designed to handle real-world API constraints. Errors are caught in three places, and each shows a friendly message instead of a crash:
-* **While connecting to the database:** an invalid database address, an operational error such as a missing or unreadable file, or any other connection failure.
+* **While connecting to the database:** a missing database file, an invalid database address, an operational error such as an unreadable file, or any other connection failure.
 * **While creating the agent:** invalid model or toolkit settings, an output parsing problem, or any other failure.
 * **While answering a question:** an exceeded API quota (`429 Resource Exhausted`), an invalid API key, a parsing error in the model output, a failed SQL query, or any other error, which is shown together with its technical details.
 * **Guard Messages:** If the API key is missing, the database is not connected, or the agent is not ready, the app tells the user what to do instead of failing silently.
@@ -118,7 +118,7 @@ The table below lists each part of the app, the tool used for it, and what that 
 | :--- | :--- | :--- |
 | **Frontend & state** | Streamlit (`st.session_state`, sidebar, chat UI, expanders, toasts) | Page layout, API key input, buttons, chat display, and the in-session memory for messages, the model, the toolkit, and the agent |
 | **LLM** | `ChatGoogleGenerativeAI` with `gemini-3.5-flash` | Writes the reasoning steps, the SQL queries, and the final answer |
-| **Database access** | `SQLDatabase` over SQLAlchemy, with SQLite | Opens `dresses.db`, reads its structure, and runs queries |
+| **Database access** | `SQLDatabase` over SQLAlchemy, with SQLite | Opens `dresses.db` in read-only mode, reads its structure, and runs queries |
 | **Toolkit** | `SQLDatabaseToolkit` | Provides the four tools: list tables, read schema, run a query, and check a query |
 | **Agent** | `create_sql_agent` with `zero-shot-react-description` | Runs the think, act, observe loop and writes the final answer, with no conversation memory |
 | **Live reasoning view** | `StreamlitCallbackHandler` | Shows the agent's tool calls as cards in the chat |
@@ -136,7 +136,7 @@ The table below lists each part of the app, the tool used for it, and what that 
 ### 🔎 The Workflow in Detail
 **Preparing the system**
 1.  **Model.** As soon as an API key is entered, the app creates the `gemini-3.5-flash` model once and shows a toast that the AI engine is ready. Until a key exists, a warning asks for it.
-2.  **Connection.** When the user clicks **Connect to Database**, the app opens `sqlite:///dresses.db` and builds the `SQLDatabaseToolkit` from the database and the model. A toast confirms the connection. If the system is already connected, a toast says so. If the key is missing, a toast asks for it.
+2.  **Connection.** When the user clicks **Connect to Database**, the app first checks that `dresses.db` exists, then opens it in read-only mode and builds the `SQLDatabaseToolkit` from the database and the model. A toast confirms the connection. If the system is already connected, a toast says so. If the key is missing, a toast asks for it.
 3.  **Agent.** Once both the model and the toolkit exist, the app creates the SQL agent with `create_sql_agent`, using the `zero-shot-react-description` type and `verbose=True`.
 
 **Answering a question**
@@ -152,7 +152,7 @@ The table below lists each part of the app, the tool used for it, and what that 
 flowchart TD
     A["User enters Google API Key (sidebar)"] --> B["Gemini 3.5 Flash model is created"]
     B --> C["Click Connect to Database"]
-    C --> D["Open sqlite:///dresses.db and build the SQL toolkit"]
+    C --> D["Check that dresses.db exists, open it read-only, and build the SQL toolkit"]
     D --> E["Create zero-shot ReAct SQL agent with four SQL tools"]
     E --> F["User asks a question in the chat"]
     F --> G["Agent lists the tables with sql_db_list_tables"]
@@ -214,11 +214,13 @@ The page uses a centered layout with the sidebar expanded. The browser tab is ti
 
 3.  **Setup Your Database**
     * Place your SQLite file (e.g., `dresses.db`) in the project folder.
-    * **Crucial:** If your file is named differently, open `app.py` and modify line 155:
+    * **Crucial:** If your file is named differently, open `app.py`, find the database connection section (section 3), and change the filename in both places:
 
     ```python
-    # Change 'dresses.db' to your actual filename
-    db = SQLDatabase.from_uri("sqlite:///your_database_name.db")
+    # Change 'dresses.db' to your actual filename in both lines
+    if not os.path.exists("your_database_name.db"):
+        raise FileNotFoundError("your_database_name.db was not found in the project folder.")
+    db = SQLDatabase.from_uri("sqlite:///file:your_database_name.db?mode=ro&uri=true")
     ```
 
 4.  **Run the Application**
@@ -267,10 +269,10 @@ InsightSQL/
     The demo uses a sample SQLite database named `dresses.db` that holds fashion data about dresses. The gallery questions use its `Style`, `Rating`, and `Recommendation` information.
 
 * **Can I use my own database?**
-    Yes, as long as it is a SQLite file. Put it in the project folder and change the filename in `app.py` (line 155), as described in the setup.
+    Yes, as long as it is a SQLite file. Put it in the project folder and change the filename in the database connection section of `app.py`, as described in the setup.
 
 * **Is my data safe?**
-    The AI works from the structure of your tables. Besides the table definitions, the schema tool also returns a few sample rows (3 by default), and the results of the queries that the agent runs are sent back to the model. All of this text is sent to Google's API, so avoid connecting a database that holds information that must not leave your control.
+    The AI works from the structure of your tables. Besides the table definitions, the schema tool also returns a few sample rows (3 by default), and the results of the queries that the agent runs are sent back to the model. All of this text is sent to Google's API, so avoid connecting a database that holds information that must not leave your control. The connection itself is read-only, so the agent can read your data but cannot change it.
 
 * **How should I phrase questions?**
     Make each question complete on its own, because the agent does not remember earlier questions. Name the columns or the values you care about when you can, for example *"What is the average Rating of the Casual style?"*, and say how many rows you want if you need more than 10.
@@ -317,8 +319,8 @@ The same question is asked in Indonesian. The agent follows the same steps and r
 * **Zero-shot architecture.** This version utilizes the standard `create_sql_agent`. While powerful for straightforward queries, it operates primarily as a **Zero-Shot** agent. It may struggle with extremely complex `JOIN` operations across multiple tables without context, and with ambiguous column names if the schema is not descriptive.
 * **The full SQL is not shown on the screen.** A card title shows only the first 60 characters of the query. The complete text appears in the terminal where Streamlit runs.
 * **Default row limit.** Unless the question names a number, the agent is instructed to limit a query to 10 results.
-* **Write protection is instruction-based.** The agent is told never to run statements that change data, but the app opens the database with a normal connection that is not read-only. For important data, connect a copy of the database or a read-only file.
-* **Database format and location.** The app is currently optimized for **SQLite (`.db`)** files only. The database file must reside in the same directory from which the app is started, because the path is relative. If the file is missing, SQLite creates an empty database instead of reporting an error, so the connection message can still appear while the agent finds no tables.
+* **Read-only access.** The agent is told never to run statements that change data, and the app also opens the database in read-only mode (`mode=ro`), so SQLite rejects any attempt to write. The agent can still read every table in the file, so connect only a database that you are comfortable sharing with the model.
+* **Database format and location.** The app is currently optimized for **SQLite (`.db`)** files only. The database file must reside in the same directory from which the app is started, because the path is relative. If the file is missing, the app shows a "Connection Failed" message that says the file was not found.
 * **Fixed settings.** The model name, the temperature, and the database filename are set in the code and cannot be changed from the interface.
 * **Bring your own API key.** The app depends on the user's own Gemini key and its quota. Table definitions, sample rows, and query results are sent to Google's API.
 * **No streaming of the final answer.** The tool cards appear live, but the final answer is displayed when the agent finishes.
@@ -341,8 +343,6 @@ This upgraded architecture is aimed at the points where the basic agent is limit
 
 ## 🚀 Future Work
 * **Show the full SQL query.** Display the complete generated query in the interface, not only the first 60 characters in the card title.
-* **Check that the database file exists.** Verify the file before connecting, so that a wrong filename produces a clear message instead of an empty database.
-* **Read-only mode.** Open the database in a read-only mode so that data cannot be changed, whatever the model generates.
 * **Database selection.** Let users upload a SQLite file or type its name in the interface instead of editing the code.
 * **Conversation memory.** Add memory so that follow-up questions can refer to earlier answers.
 * **Language and model settings.** Let users choose the response language, the model, and the temperature from the sidebar.
