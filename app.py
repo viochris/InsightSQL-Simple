@@ -1,6 +1,9 @@
 # ==============================================================================
 # 0. REQUIRED LIBRARIES & DEPENDENCIES
 # ==============================================================================
+# Standard library utility for file path validation
+import os
+
 # Core web framework
 import streamlit as st
 
@@ -109,7 +112,7 @@ with st.sidebar:
             For instructions, visit: [InsightSQL-Simple on GitHub](https://github.com/viochris/InsightSQL-Simple).
             
             **Q: Is my data safe?**
-            A: Yes. The AI processes the *schema* (table structure) to generate SQL. It only retrieves data rows when explicitly asked.
+            A: The AI reads your table structure, which includes a few sample rows, and the results of the queries it runs. This text is sent to Google's Gemini API, so avoid connecting a database with sensitive data.
             
             **Q: Why 'Quota Exceeded'?**
             A: The Google Gemini Free Tier has rate limits. If this happens, wait a minute and try again.
@@ -151,8 +154,12 @@ else:
 if connect and st.session_state.llm is not None:
     if st.session_state.toolkit is None:
         try:
-            # Establish connection to the local SQLite database
-            db = SQLDatabase.from_uri("sqlite:///dresses.db")
+            # Verify that the local SQLite database file exists before connecting
+            if not os.path.exists("dresses.db"):
+                raise FileNotFoundError("dresses.db was not found in the project folder.")
+            
+            # Establish read-only connection to the local SQLite database
+            db = SQLDatabase.from_uri("sqlite:///file:dresses.db?mode=ro&uri=true")
 
             # Build the SQL toolkit for schema inspection and query execution
             st.session_state.toolkit = SQLDatabaseToolkit(db=db, llm=st.session_state.llm)
@@ -173,8 +180,7 @@ if connect and st.session_state.llm is not None:
             
             # Handle all other unexpected connection errors
             else:
-                error_msg = f"❌ Connection Failed: {str(e)}"
-                st.error(error_msg, icon="🚨")
+                st.error(f"❌ Connection Failed: {str(e)}", icon="🚨")
     else:
         st.toast("⚡ System is already active. Ready to query!", icon="🤖")
 
@@ -217,8 +223,7 @@ if "agent_executor" not in st.session_state \
         
         # Handle all other unexpected initialization errors
         else:
-            error_msg = f"❌ Failed to initialize AI Agent: {str(e)}"
-            st.error(error_msg, icon="💥")
+            st.error(f"❌ Failed to initialize AI Agent: {str(e)}", icon="💥")
 
 
 # ==============================================================================
@@ -287,5 +292,4 @@ if prompt_text := st.chat_input("Ask a question about your data..."):
 
                 # Handle all other unexpected runtime errors
                 else:
-                    error_msg = f"❌ An error occurred: {str(e)}"
-                    st.error(error_msg, icon="🚨")
+                    st.error(f"❌ An error occurred: {str(e)}", icon="🚨")
