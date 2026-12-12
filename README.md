@@ -206,8 +206,8 @@ The page uses a centered layout with the sidebar expanded. The browser tab is ti
 
 1.  **Clone the Repository**
     ```bash
-    git clone https://github.com/viochris/InsightSQL.git
-    cd InsightSQL
+    git clone https://github.com/viochris/InsightSQL-Simple.git
+    cd InsightSQL-Simple
     ```
 
 2.  **Install Dependencies**
@@ -238,7 +238,7 @@ The page uses a centered layout with the sidebar expanded. The browser tab is ti
 ### 🗂️ Project Structure
 
 ```text
-InsightSQL/
+InsightSQL-Simple/
 ├── app.py                # Main Streamlit app: UI, model, database connection, SQL agent, chat
 ├── function.py           # Helpers: session state, reset and API key callbacks
 ├── requirements.txt      # Python dependencies
